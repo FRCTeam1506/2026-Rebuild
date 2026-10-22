@@ -3,13 +3,13 @@
   "waypoints": [
     {
       "anchor": {
-        "x": 2.44,
-        "y": 0.9400000000000001
+        "x": 1.9688730385164046,
+        "y": 0.9533855421686745
       },
       "prevControl": null,
       "nextControl": {
-        "x": 3.117518072289157,
-        "y": 0.6012409638554209
+        "x": 2.6463911108055616,
+        "y": 0.6146265060240954
       },
       "isLocked": false,
       "linkedName": "RightBeta1End"
@@ -48,15 +48,15 @@
     },
     {
       "anchor": {
-        "x": 5.865903614457832,
+        "x": 6.117240963855421,
         "y": 2.2865662650602405
       },
       "prevControl": {
-        "x": 5.964253012048192,
+        "x": 6.2155903614457815,
         "y": 1.7401807228915662
       },
       "nextControl": {
-        "x": 5.767171236872309,
+        "x": 6.018508586269898,
         "y": 2.835079473868704
       },
       "isLocked": false,
@@ -64,32 +64,32 @@
     },
     {
       "anchor": {
-        "x": 6.772903614457831,
-        "y": 3.958506024096385
+        "x": 6.976134094151213,
+        "y": 3.627432239657632
       },
       "prevControl": {
-        "x": 5.6552630587820065,
-        "y": 3.891447590755834
+        "x": 5.858493538475389,
+        "y": 3.560373806317081
       },
       "nextControl": {
-        "x": 7.319289156626505,
-        "y": 3.9912891566265065
+        "x": 7.522519636319887,
+        "y": 3.6602153721877535
       },
       "isLocked": false,
       "linkedName": null
     },
     {
       "anchor": {
-        "x": 8.007734939759036,
-        "y": 2.9313012048192775
+        "x": 8.088858773181169,
+        "y": 2.889928673323824
       },
       "prevControl": {
-        "x": 8.127696468318513,
-        "y": 3.4677701188367274
+        "x": 8.208820301740646,
+        "y": 3.426397587341274
       },
       "nextControl": {
-        "x": 7.88777341119956,
-        "y": 2.3948322908018276
+        "x": 7.968897244621693,
+        "y": 2.353459759306374
       },
       "isLocked": false,
       "linkedName": null
@@ -194,7 +194,7 @@
     {
       "name": "Constraints Zone",
       "minWaypointRelativePos": 6.8,
-      "maxWaypointRelativePos": 7.85,
+      "maxWaypointRelativePos": 9.0,
       "constraints": {
         "maxVelocity": 2.4,
         "maxAcceleration": 7.0,
@@ -209,7 +209,7 @@
       "minWaypointRelativePos": 2.546699266503657,
       "maxWaypointRelativePos": 6.05,
       "constraints": {
-        "maxVelocity": 1.3,
+        "maxVelocity": 2.2,
         "maxAcceleration": 7.0,
         "maxAngularVelocity": 540.0,
         "maxAngularAcceleration": 720.0,

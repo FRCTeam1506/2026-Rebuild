@@ -104,8 +104,8 @@ public class RobotContainer {
         drivetrain.setDefaultCommand(
             // Drivetrain will execute this command periodically
             drivetrain.applyRequest(() ->
-                drive.withVelocityX(-driver.getLeftY() * MaxSpeed).withDeadband(100) // Drive forward with negative Y (forward)
-                    .withVelocityY(-driver.getLeftX() * MaxSpeed).withDeadband(100) // Drive left with negative X (left)
+                drive.withVelocityX(-driver.getLeftY() * MaxSpeed).withDeadband(0.025) // Drive forward with negative Y (forward)
+                    .withVelocityY(-driver.getLeftX() * MaxSpeed).withDeadband(0.025) // Drive left with negative X (left)
                     .withRotationalRate(-driver.getRightX() * MaxAngularRate * 1.4).withDeadband(0.3) // Drive counterclockwise with negative X (left)
             )
         );

@@ -196,7 +196,7 @@
       "minWaypointRelativePos": 2.009925558312655,
       "maxWaypointRelativePos": 5.924000000000043,
       "constraints": {
-        "maxVelocity": 1.3,
+        "maxVelocity": 2.2,
         "maxAcceleration": 7.0,
         "maxAngularVelocity": 540.0,
         "maxAngularAcceleration": 720.0,
@@ -207,7 +207,7 @@
     {
       "name": "Constraints Zone",
       "minWaypointRelativePos": 6.566259168704164,
-      "maxWaypointRelativePos": 7.7457212713936485,
+      "maxWaypointRelativePos": 8.677920324105346,
       "constraints": {
         "maxVelocity": 2.15,
         "maxAcceleration": 7.0,

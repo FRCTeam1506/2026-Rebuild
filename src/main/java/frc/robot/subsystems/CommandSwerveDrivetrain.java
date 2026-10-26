@@ -25,6 +25,8 @@ import edu.wpi.first.math.numbers.N3;
 import edu.wpi.first.math.system.plant.DCMotor;
 import edu.wpi.first.wpilibj.DriverStation;
 import edu.wpi.first.wpilibj.DriverStation.Alliance;
+import edu.wpi.first.wpilibj.Notifier;
+import edu.wpi.first.wpilibj.Timer;
 import edu.wpi.first.wpilibj2.command.Command;
 import edu.wpi.first.wpilibj2.command.Subsystem;
 import edu.wpi.first.wpilibj2.command.sysid.SysIdRoutine;
@@ -45,14 +47,11 @@ import org.ironmaple.simulation.drivesims.SwerveDriveSimulation;
  */
 public class CommandSwerveDrivetrain extends TunerSwerveDrivetrain implements Subsystem {
     private static final double kSimLoopPeriod = 0.004; // 4 ms
-
-    public void updateSimulation() {
-        if (mapleSimSwerveDrivetrain != null) mapleSimSwerveDrivetrain.update();
-    }
+    private Notifier m_simNotifier = null;
 
     /*
      * maple-sim physics simulation of this drivetrain. Non-null only in simulation
-     * (constructed in initializeSimulation()). It owns the dyn4j rigid body that gives the
+     * (constructed in startSimThread()). It owns the dyn4j rigid body that gives the
      * robot real momentum and lets it collide with the field walls, and it feeds the
      * simulated TalonFX/CANcoder/Pigeon2 sensors so the rest of our code (odometry,
      * requests, PathPlanner) runs unchanged on top of it. On a real robot this stays null.
@@ -154,7 +153,7 @@ public class CommandSwerveDrivetrain extends TunerSwerveDrivetrain implements Su
         // sim is numerically stable; it is a no-op on a real robot (guarded by RobotBase.isReal()).
         super(drivetrainConstants, MapleSimSwerveDrivetrain.regulateModuleConstantsForSimulation(modules));
         if (Utils.isSimulation()) {
-            initializeSimulation();
+            startSimThread();
         }
         configureAutoBuilder();
     }
@@ -180,7 +179,7 @@ public class CommandSwerveDrivetrain extends TunerSwerveDrivetrain implements Su
         super(drivetrainConstants, odometryUpdateFrequency,
             MapleSimSwerveDrivetrain.regulateModuleConstantsForSimulation(modules));
         if (Utils.isSimulation()) {
-            initializeSimulation();
+            startSimThread();
         }
         configureAutoBuilder();
     }
@@ -214,7 +213,7 @@ public class CommandSwerveDrivetrain extends TunerSwerveDrivetrain implements Su
         super(drivetrainConstants, odometryUpdateFrequency, odometryStandardDeviation, visionStandardDeviation,
             MapleSimSwerveDrivetrain.regulateModuleConstantsForSimulation(modules));
         if (Utils.isSimulation()) {
-            initializeSimulation();
+            startSimThread();
         }
         configureAutoBuilder();
     }
@@ -301,8 +300,22 @@ public class CommandSwerveDrivetrain extends TunerSwerveDrivetrain implements Su
         }
     }
 
-    /** Builds the physics body and simulated sensors. RobotSimulation owns the world clock. */
-    private void initializeSimulation() {
+    /**
+     * Starts the simulation thread.
+     * <p>
+     * This used to run CTRE's built-in {@code updateSimState(...)}, which is a purely
+     * <em>kinematic</em> sim (it just integrates the commanded velocities and assumes perfect
+     * motion — the robot can drive through walls and has no momentum).
+     * <p>
+     * We now hand the physics to <b>maple-sim</b> instead. {@link MapleSimSwerveDrivetrain} builds a
+     * dyn4j rigid body for the chassis (with our mass, bumper size, module layout and motor models),
+     * registers it with the {@link org.ironmaple.simulation.SimulatedArena}, and every tick its
+     * {@code update()} steps the physics world and writes the resulting encoder/gyro values back into
+     * the simulated Phoenix 6 devices. From the rest of the robot code's point of view, nothing
+     * changes — odometry, swerve requests and PathPlanner all read the same (now physics-accurate)
+     * sensors.
+     */
+    private void startSimThread() {
         mapleSimSwerveDrivetrain = new MapleSimSwerveDrivetrain(
             Seconds.of(kSimLoopPeriod),
             // --- Physical robot properties (Team 1506 known approximate values; refine these) ---
@@ -322,8 +335,9 @@ public class CommandSwerveDrivetrain extends TunerSwerveDrivetrain implements Su
             TunerConstants.BackLeft,
             TunerConstants.BackRight);
 
-        // Robot.simulationPeriodic owns the world clock (five 4 ms substeps per 20 ms loop).
-        // No second notifier may step or mutate this same arena concurrently.
+        /* Step the physics world on the CTRE sim notifier at kSimLoopPeriod (4 ms). */
+        m_simNotifier = new Notifier(mapleSimSwerveDrivetrain::update);
+        m_simNotifier.startPeriodic(kSimLoopPeriod);
 
         /*
          * Seed a sensible in-field starting pose. Without this the maple-sim body spawns at the
@@ -400,8 +414,7 @@ public class CommandSwerveDrivetrain extends TunerSwerveDrivetrain implements Su
     public void resetPose(Pose2d pose) {
         if (mapleSimSwerveDrivetrain != null) {
             mapleSimSwerveDrivetrain.mapleSimDrive.setSimulationWorldPose(pose);
-            mapleSimSwerveDrivetrain.mapleSimDrive.setRobotSpeeds(new ChassisSpeeds());
-            mapleSimSwerveDrivetrain.updateSensors();
+            Timer.delay(0.05); // let the physics thread apply the new pose before odometry reads it
         }
         super.resetPose(pose);
     }

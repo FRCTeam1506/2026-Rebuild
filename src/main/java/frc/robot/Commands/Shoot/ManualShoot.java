@@ -38,9 +38,7 @@ public class ManualShoot extends Command {
   public void execute() {
     shooter.setShooterRPS(RPS);
     if (shooter.isAtVelocity(RPS, ShooterConstants.kRPSTolerancePassing)) {
-      hopper.runHopper(HopperConstants.hopperSpeed);
-    } else {
-      hopper.stopHopper();
+    hopper.runHopper(HopperConstants.hopperSpeed);
     }
     // if (FieldConstants.passing) {
     //   hood.moveHood(HoodConstants.Hood_Max_Position);

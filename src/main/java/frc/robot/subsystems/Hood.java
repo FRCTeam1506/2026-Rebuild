@@ -4,28 +4,19 @@
 
 package frc.robot.subsystems;
 
-import static edu.wpi.first.units.Units.Radians;
+import com.ctre.phoenix6.configs.MotionMagicConfigs;
+import com.ctre.phoenix6.configs.TalonFXConfiguration;
+import com.ctre.phoenix6.controls.MotionMagicVoltage;
+import com.ctre.phoenix6.hardware.TalonFX;
+import com.ctre.phoenix6.signals.InvertedValue;
 
-import edu.wpi.first.math.MathUtil;
-import edu.wpi.first.wpilibj.RobotBase;
-import edu.wpi.first.wpilibj.DriverStation;
+import edu.wpi.first.wpilibj.DigitalInput;
 import edu.wpi.first.wpilibj.smartdashboard.SmartDashboard;
 import edu.wpi.first.wpilibj2.command.SubsystemBase;
 import frc.robot.Constants.HoodConstants;
-import frc.robot.Constants.SimConstants;
+import frc.robot.generated.TunerConstants;
 
 public class Hood extends SubsystemBase {
-  /*
-   * ---- Simulation-only model (no hardware is created or driven; real-robot methods stay no-ops) ----
-   * Position is in the same units as HoodConstants.Hood_Min/Max_Position and moves at a finite
-   * speed (SimConstants.kHoodSpeedUnitsPerSec at full duty / while position-seeking).
-   * Holds position when disabled.
-   */
-  private double m_simPos = HoodConstants.Hood_Min_Position;
-  private double m_simTarget = HoodConstants.Hood_Min_Position;
-  private double m_simDuty = 0.0;                    // open-loop duty, clamped [-1, 1]
-  private boolean m_simPositionControl = false;      // true while seeking m_simTarget
-
   // DigitalInput limitSwitch = new DigitalInput(HoodConstants.Hood_Limit_Switch_Port);
 
   // private TalonFX hood = new TalonFX(HoodConstants.Hood_ID);
@@ -68,10 +59,6 @@ public class Hood extends SubsystemBase {
     //   position = HoodConstants.Hood_Min_Position;
     // }
     //hood.setControl(m_motmag.withPosition(position));
-    if (!RobotBase.isSimulation()) return;
-    m_simTarget = clampPosition(position);
-    m_simPositionControl = true;
-    m_simDuty = 0.0;
   }
 
   public void hoodUp() {
@@ -79,18 +66,12 @@ public class Hood extends SubsystemBase {
 
 
     //hood.setControl(m_motmag.withPosition(HoodConstants.Tuner_Hood_Pos));
-    if (!RobotBase.isSimulation()) return;
-    HoodConstants.Tuner_Hood_Pos = clampPosition(HoodConstants.Tuner_Hood_Pos + 1);
-    moveHood(HoodConstants.Tuner_Hood_Pos);
   }
   public void hoodDown() {
     //HoodConstants.Tuner_Hood_Pos -= 1;
 
 
     //hood.setControl(m_motmag.withPosition(HoodConstants.Tuner_Hood_Pos));
-    if (!RobotBase.isSimulation()) return;
-    HoodConstants.Tuner_Hood_Pos = clampPosition(HoodConstants.Tuner_Hood_Pos - 1);
-    moveHood(HoodConstants.Tuner_Hood_Pos);
   }
 
   public void hoodUpPower() {
@@ -98,76 +79,16 @@ public class Hood extends SubsystemBase {
 
 
     //hood.setControl(m_motmag.withPosition(HoodConstants.Tuner_Hood_Pos));
-    setSimDuty(0.1);
   }
   public void hoodDownPower() {
     //hood.set(-0.1);
 
-
+    
     //hood.setControl(m_motmag.withPosition(HoodConstants.Tuner_Hood_Pos));
-    setSimDuty(-0.1);
   }
 
   public void stopHood() {
     //hood.set(0);
-    // Sim: hold the current position.
-    setSimDuty(0.0);
-  }
-
-  /** Sim only: open-loop duty (note: 0.1 duty moves at 10% of kHoodSpeedUnitsPerSec). */
-  private void setSimDuty(double duty) {
-    if (!RobotBase.isSimulation()) return;
-    m_simDuty = MathUtil.clamp(duty, -1.0, 1.0);
-    m_simPositionControl = false;
-  }
-
-  private static double clampPosition(double position) {
-    if (Double.isNaN(position)) return HoodConstants.Hood_Min_Position;
-    return MathUtil.clamp(position, HoodConstants.Hood_Min_Position, HoodConstants.Hood_Max_Position);
-  }
-
-  /** Steps the simulated hood on the fixed 20 ms robot loop and publishes telemetry. */
-  @Override
-  public void simulationPeriodic() {
-    double maxStep = SimConstants.kHoodSpeedUnitsPerSec * SimConstants.kPeriodSec;
-    double step;
-    if (m_simPositionControl) {
-      step = MathUtil.clamp(m_simTarget - m_simPos, -maxStep, maxStep);
-    } else {
-      step = m_simDuty * maxStep;
-    }
-    if (DriverStation.isEnabled()) m_simPos = clampPosition(m_simPos + step);
-
-    SmartDashboard.putNumber("Sim/Hood/Position", m_simPos);
-    SmartDashboard.putNumber("Sim/Hood/Target", m_simPositionControl ? m_simTarget : m_simPos);
-    SmartDashboard.putNumber("Sim/Hood/PitchDeg", Math.toDegrees(getSimPitchRadians()));
-    SmartDashboard.putBoolean("Sim/Hood/AtMinLimit", m_simPos <= HoodConstants.Hood_Min_Position);
-    SmartDashboard.putBoolean("Sim/Hood/AtMaxLimit", m_simPos >= HoodConstants.Hood_Max_Position);
-  }
-
-  /** @return simulated hood position, in HoodConstants position units. */
-  public double getSimPosition() {
-    return m_simPos;
-  }
-
-  /**
-   * @return simulated launch pitch in radians: kShooterPitch at minimum position, plus up to
-   *     kHoodPitchRangeDegrees as the hood travels to maximum position.
-   */
-  public double getSimPitchRadians() {
-    double range = HoodConstants.Hood_Max_Position - HoodConstants.Hood_Min_Position;
-    double fraction = range == 0 ? 0.0
-        : MathUtil.clamp((m_simPos - HoodConstants.Hood_Min_Position) / range, 0.0, 1.0);
-    return SimConstants.kShooterPitch.in(Radians)
-        + fraction * Math.toRadians(SimConstants.kHoodPitchRangeDegrees);
-  }
-
-  /** Simulation reset: hood back to minimum position, stopped. */
-  public void resetSimulation() {
-    m_simPos = HoodConstants.Hood_Min_Position;
-    m_simTarget = HoodConstants.Hood_Min_Position;
-    m_simDuty = 0.0;
-    m_simPositionControl = false;
   }
 
   @Override

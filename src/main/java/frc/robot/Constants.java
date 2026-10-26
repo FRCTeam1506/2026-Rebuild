@@ -21,45 +21,23 @@ public class Constants {
      * robot, so these are safe to tune freely to make the sim look/behave the way you want.
      */
     public static class SimConstants {
-        public static final double kPeriodSec = 0.020;
-        public static final int kPhysicsSubsteps = 5;
-
-        // Blue alliance zone, with the rear-mounted shooter facing the hub.
+        // Where the robot spawns in teleop/disabled sim. The 2026 field runs (0,0) -> (16.54, 8.05);
+        // this is a blue-side, clearly-in-field pose facing the far (red) end. Tune freely.
         public static final Pose2d kSimStartingPose =
-            new Pose2d(2.0, 4.034, Rotation2d.fromDegrees(180));
-        public static final int kPreloadedFuel = 5;
-        public static final boolean kEfficiencyMode = true;
-        // MapleSim is planar: false lets bump-crossing autos run without an impassable ramp wall.
-        public static final boolean kBlockBumps = false;
+            new Pose2d(7.5, 4.0, Rotation2d.fromDegrees(180));
 
         // --- Intake pickup geometry (IntakeSimulation.OverTheBumperIntake) ---
         public static final Distance kIntakeWidth = Inches.of(28);     // mouth width along the bumper
         public static final Distance kIntakeExtension = Inches.of(6);   // how far it reaches past the bumper
         public static final int kIntakeCapacity = 5;                    // max fuel held at once
 
-        public static final double kIntakePickupDeployFraction = 0.55;
-        public static final double kIntakeLiftSpeedRotationsPerSec = 16.0;
-        public static final double kOuttakePeriodSec = 0.2;
-
-        // Approximate mechanism properties; replace with measured values before drawing tuning conclusions.
-        public static final Translation2d kShooterOffsetOnRobot = new Translation2d(-0.2, 0);
-        public static final Rotation2d kShooterYawOnRobot = Rotation2d.k180deg;
-        public static final Distance kShooterHeight = Inches.of(24);
-        public static final Angle kShooterPitch = Degrees.of(65);
-        public static final double kShootRpsThreshold = 40;
-        public static final double kShotPeriodSec = 0.2;
-        public static final double kLaunchSpeedPerRps = 0.125;
-        public static final double kFlywheelInertiaKgMetersSquared = 0.003;
-        public static final double kHoodSpeedUnitsPerSec = 3.0;
-        public static final double kHoodPitchRangeDegrees = 15.0;
-
-        // Approximate cameras: yaw relative to robot forward. Simulates FOV/range, not image processing.
-        public static final double[] kCameraYawDegrees = {90, -90, 180};
-        public static final double kCameraFovDegrees = 100;
-        public static final double kCameraRangeMeters = 7;
-        public static final double kVisionPeriodSec = 1.0 / 30.0;
-        public static final double kVisionLatencySec = 0.040;
-        public static final double kVisionTranslationNoiseMeters = 0.015;
+        // --- Shooter launch (RebuiltFuelOnFly) ---
+        public static final Translation2d kShooterOffsetOnRobot = new Translation2d(0.2, 0); // shooter pos in robot frame (m)
+        public static final Distance kShooterHeight = Inches.of(24);    // launch height off the floor
+        public static final Angle kShooterPitch = Degrees.of(55);       // launch pitch angle
+        public static final double kShootRpsThreshold = 40;             // min avg shooter RPS to count as "firing"
+        public static final double kShotPeriodSec = 0.2;                // min seconds between launched fuel
+        public static final double kLaunchSpeedPerRps = 0.1;            // RPS -> m/s launch speed factor (tune visually)
     }
 
     public static class EquationConstants {

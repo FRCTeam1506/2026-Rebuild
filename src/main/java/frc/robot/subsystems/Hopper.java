@@ -10,7 +10,10 @@ import com.ctre.phoenix6.signals.InvertedValue;
 
 import edu.wpi.first.wpilibj2.command.SubsystemBase;
 import frc.robot.Constants.HopperConstants;
-import frc.robot.Constants.ShooterConstants;
+import frc.robot.Constants.SimConstants;
+import frc.robot.utils.simulation.TalonFXSimMotor;
+import com.ctre.phoenix6.Utils;
+import edu.wpi.first.wpilibj.smartdashboard.SmartDashboard;
 
 public class Hopper extends SubsystemBase {
   /** Creates a new Hopper. */
@@ -18,6 +21,8 @@ public class Hopper extends SubsystemBase {
   private TalonFX hopper = new TalonFX(HopperConstants.Hopper_Motor_ID);
   private TalonFX towerHopper = new TalonFX(HopperConstants.Tower_Hopper_ID);
   private TalonFX towerHopperTwo = new TalonFX(HopperConstants.Tower_Hopper_Two_ID);
+
+  private final TalonFXSimMotor[] simMotors;
 
   public Hopper() {
     TalonFXConfiguration towerHopperConfigs = new TalonFXConfiguration();
@@ -33,6 +38,7 @@ public class Hopper extends SubsystemBase {
 
 
     TalonFXConfiguration config = new TalonFXConfiguration();
+    config.MotorOutput.Inverted = InvertedValue.CounterClockwise_Positive;
     config.CurrentLimits.StatorCurrentLimitEnable = true;
     config.CurrentLimits.StatorCurrentLimit = 70;//100  80
 
@@ -49,21 +55,45 @@ public class Hopper extends SubsystemBase {
     hopper.getConfigurator().apply(config);
     towerHopper.getConfigurator().apply(config);
     towerHopperTwo.getConfigurator().apply(config);
+    simMotors = Utils.isSimulation() ? new TalonFXSimMotor[] {
+        new TalonFXSimMotor(hopper, 0.12, 0.24, 0.015),
+        new TalonFXSimMotor(towerHopper, 0.12, 0.24, 0.015),
+        new TalonFXSimMotor(towerHopperTwo, 0.12, 0.24, 0.015)
+    } : new TalonFXSimMotor[0];
+  }
+
+  private double demand;
+
+  public boolean isFeeding() {
+    return edu.wpi.first.wpilibj.DriverStation.isEnabled() && demand > 0.05;
+  }
+
+  public double getDemand() {
+    return demand;
   }
 
   public void runHopper(double speed) {
+    demand = edu.wpi.first.math.MathUtil.clamp(speed, -1, 1);
     hopper.set(speed);
     towerHopper.set(speed + 0.05);
     towerHopperTwo.set(-(speed + 0.05));
   }
   public void stopHopper() {
+    demand = 0;
     hopper.set(0);
     towerHopper.set(0);
     towerHopperTwo.set(0);
   }
 
+  public void resetSimulation() {
+    stopHopper();
+    for (TalonFXSimMotor motor : simMotors) motor.reset();
+  }
+
   @Override
-  public void periodic() {
-    // This method will be called once per scheduler run
+  public void simulationPeriodic() {
+    for (TalonFXSimMotor motor : simMotors) motor.update(SimConstants.kPeriodSec);
+    SmartDashboard.putNumber("Sim/Hopper/Demand", demand);
+    SmartDashboard.putNumber("Sim/Hopper/VelocityRPS", hopper.getVelocity().getValueAsDouble());
   }
 }

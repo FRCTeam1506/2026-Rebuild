@@ -103,9 +103,11 @@ public class MapleSimSwerveDrivetrain {
 
         SwerveModuleSimulation[] moduleSimulations = mapleSimDrive.getModules();
         for (int i = 0; i < this.simModules.length; i++)
-            simModules[i] = new SimSwerveModule(moduleConstants[0], moduleSimulations[i], modules[i]);
+            simModules[i] = new SimSwerveModule(moduleConstants[i], moduleSimulations[i], modules[i]);
 
-        SimulatedArena.overrideSimulationTimings(simPeriod, 1);
+        SimulatedArena.overrideSimulationTimings(
+                Seconds.of(frc.robot.Constants.SimConstants.kPeriodSec),
+                frc.robot.Constants.SimConstants.kPhysicsSubsteps);
         SimulatedArena.getInstance().addDriveTrainSimulation(mapleSimDrive);
     }
 
@@ -119,6 +121,10 @@ public class MapleSimSwerveDrivetrain {
      */
     public void update() {
         SimulatedArena.getInstance().simulationPeriodic();
+        updateSensors();
+    }
+
+    public void updateSensors() {
         pigeonSim.setRawYaw(
                 mapleSimDrive.getSimulatedDriveTrainPose().getRotation().getMeasure());
         pigeonSim.setAngularVelocityZ(RadiansPerSecond.of(

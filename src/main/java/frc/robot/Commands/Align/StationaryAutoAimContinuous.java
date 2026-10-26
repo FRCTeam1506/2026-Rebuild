@@ -55,16 +55,13 @@ public class StationaryAutoAimContinuous extends Command {
         targetAngle += Math.PI; 
     }
     
+    // Keep updating the controller after alignment so a changed target or a shove is corrected.
+    drivetrain.setControl(alignRequest
+        .withVelocityX(0)
+        .withVelocityY(0)
+        .withTargetDirection(new Rotation2d(targetAngle))
+    );
     atGoal = alignRequest.HeadingController.atSetpoint();
-    if (atGoal) {
-      drivetrain.applyRequest(() -> brake);
-    } else {
-      drivetrain.setControl(alignRequest
-          .withVelocityX(0)
-          .withVelocityY(0)
-          .withTargetDirection(new Rotation2d(targetAngle))
-      );
-    }
 
     // drivetrain.setControl(alignRequest
     //       .withVelocityX(0)
@@ -78,6 +75,7 @@ public class StationaryAutoAimContinuous extends Command {
 
   @Override
   public void end(boolean interrupted) {
-    //drivetrain.setControl(request.withSpeeds(new ChassisSpeeds(0, 0, 0)));
+    atGoal = false;
+    drivetrain.setControl(brake);
   }
 }

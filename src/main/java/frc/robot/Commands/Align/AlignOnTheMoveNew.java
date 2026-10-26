@@ -91,4 +91,10 @@ public class AlignOnTheMoveNew extends Command {
 
     atGoal = request.HeadingController.atSetpoint();
   }
+
+  @Override
+  public void end(boolean interrupted) {
+    atGoal = false;
+    drivetrain.setControl(brake);
+  }
 }

@@ -45,6 +45,8 @@ public class TunerShot extends Command {
     //hood.moveHood(hoodPos);
     if (shooter.isAtVelocity(PresetShots.tunerPower, ShooterConstants.kRPSTolerancePassing)) {
         hopper.runHopper(HopperConstants.hopperSpeed);
+    } else {
+        hopper.stopHopper();
     }
   }
 

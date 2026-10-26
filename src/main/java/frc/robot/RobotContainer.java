@@ -84,7 +84,7 @@ public class RobotContainer {
 
     public RobotContainer() {
         autos.makeNamedCommands();
-        autoChooser = AutoBuilder.buildAutoChooser("Tests");
+        autoChooser = AutoBuilder.buildAutoChooser();
         SmartDashboard.putData("Auto Mode", autoChooser);
 
         // Attach the sim-only intake to the drivetrain's physics body so it can collect Fuel.

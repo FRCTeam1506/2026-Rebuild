@@ -16,9 +16,11 @@ Team 1506's FRC (FIRST Robotics Competition) robot code for the 2026 "Rebuild" s
 
 ### Desktop Simulation
 
-This repo includes **physics-based desktop simulation** (not kinematic). The simulated robot has mass, wheels can slip, and the field has walls that collide. Run `./gradlew simulateJava`, then launch AdvantageScope to see the 3D robot in action.
+This repo includes **physics-based desktop simulation** with MapleSim swerve, fuel pickup/outtake, shooter sensor feedback, ballistic shots, hub scoring, and approximate Limelight vision. Existing auto-aim, shoot-on-the-move, and PathPlanner commands run against the simulated sensors.
 
-**See [`docs/simulation.md`](docs/simulation.md)** for detailed simulation setup, tuning parameters, and troubleshooting.
+Use **Java 17**, run `./gradlew simulateJava`, and enable the robot in the simulation GUI. In AdvantageScope, import [`docs/advantagescope-simulation.json`](docs/advantagescope-simulation.json) and connect via NetworkTables 4 to `127.0.0.1`. The layout uses the **2026 KitBot** placeholder model, which can be replaced later.
+
+**See [`docs/simulation.md`](docs/simulation.md)** for controller mappings, setup, tuning assumptions, limitations, and troubleshooting.
 
 ## Structure
 

@@ -13,6 +13,8 @@ import com.ctre.phoenix6.swerve.SwerveRequest;
 import com.pathplanner.lib.auto.AutoBuilder;
 import com.pathplanner.lib.commands.FollowPathCommand;
 
+import edu.wpi.first.math.geometry.Pose2d;
+import edu.wpi.first.math.geometry.Rotation2d;
 import edu.wpi.first.wpilibj.smartdashboard.SendableChooser;
 import edu.wpi.first.wpilibj.smartdashboard.SmartDashboard;
 import edu.wpi.first.wpilibj2.command.Command;
@@ -168,7 +170,13 @@ public class RobotContainer {
 
         
         // driver.leftBumper().whileTrue(new DriveShortestPath(drivetrain, pathing));
-        driver.leftBumper().whileTrue(new TowerAlign(drivetrain, () -> -driver.getLeftY(), () -> -driver.getLeftX()));
+        //driver.leftBumper().whileTrue(new TowerAlign(drivetrain, () -> -driver.getLeftY(), () -> -driver.getLeftX())); //To drive under tower. Set to nearest 90. (90 or -90)
+        driver.leftBumper().onTrue(
+            new InstantCommand(() -> {
+                Pose2d redHubPose = new Pose2d(12.992, 4.065, Rotation2d.fromDegrees(180));
+                drivetrain.resetPose(redHubPose);
+                Robot.setFieldPose(redHubPose);
+            }));
 
         
 

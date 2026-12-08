@@ -11,13 +11,20 @@ import com.ctre.phoenix6.Utils;
 import com.pathplanner.lib.commands.PathfindingCommand;
 
 import edu.wpi.first.math.VecBuilder;
+import edu.wpi.first.math.estimator.SwerveDrivePoseEstimator;
 import edu.wpi.first.math.geometry.Pose2d;
 import edu.wpi.first.math.geometry.Pose3d;
+import edu.wpi.first.math.geometry.Rotation3d;
+import edu.wpi.first.math.geometry.Transform2d;
+import edu.wpi.first.math.geometry.Transform3d;
+import edu.wpi.first.math.geometry.Translation3d;
 import edu.wpi.first.math.kinematics.ChassisSpeeds;
 import edu.wpi.first.math.util.Units;
 import edu.wpi.first.networktables.NetworkTableInstance;
 import edu.wpi.first.networktables.StructArrayPublisher;
 import edu.wpi.first.networktables.StructPublisher;
+import edu.wpi.first.networktables.StructSubscriber;
+import edu.wpi.first.networktables.TimestampedObject;
 import edu.wpi.first.wpilibj.DriverStation;
 import edu.wpi.first.wpilibj.DriverStation.Alliance;
 import edu.wpi.first.wpilibj.TimedRobot;
@@ -31,6 +38,20 @@ import frc.robot.Constants.VisionConstants;
 import org.ironmaple.simulation.SimulatedArena;
 
 public class Robot extends TimedRobot {
+    //VIO for OpenVINS
+    private static final Transform3d ROBOT_TO_CAM =
+        new Transform3d(
+            new Translation3d(0.25, 0.0, 0.55),
+            new Rotation3d(0.0, Units.degreesToRadians(-20.0), 0.0)); //roll, pitch, yaw
+
+    private static final StructSubscriber<Pose3d> vioSub =
+        NetworkTableInstance.getDefault()
+            .getTable("OpenVINS")
+            .getStructTopic("pose3d", Pose3d.struct)
+            .subscribe(new Pose3d());
+    private static Pose2d vioOrigin = new Pose2d();
+    private long lastTimestampUs = 0;
+
     private Command m_autonomousCommand;
 
     private final RobotContainer m_robotContainer;
@@ -79,6 +100,15 @@ public class Robot extends TimedRobot {
         PathfindingCommand.warmupCommand().schedule();
     }
 
+    public static void setFieldPose(Pose2d knownFieldPose) {
+        Pose2d robotInVio = getRawRobotInVio();
+        vioOrigin = knownFieldPose.transformBy(new Transform2d(robotInVio, Pose2d.kZero));
+    }
+
+    private static Pose2d getRawRobotInVio() {
+        return vioSub.get().transformBy(ROBOT_TO_CAM.inverse()).toPose2d();
+    }
+
     @Override
     public void robotPeriodic() {
         //SmartDashboard.putNumber("auto align heading", m_robotContainer.drivetrain.getState().Pose.getRotation().getDegrees());
@@ -117,15 +147,28 @@ public class Robot extends TimedRobot {
         var llMeasurement_back = LimelightHelpers.getBotPoseEstimate_wpiBlue(VisionConstants.LL_BACK);
         
         //note to self: currently testing that adding limelight pose estimates to pose works at all - bring back if they don't.
-        if (llMeasurement_left != null && llMeasurement_left.tagCount > 0 && Math.abs(omegaRps) < 2.0 && LimelightHelpers.getTA(VisionConstants.LL_LEFT) > 0.05)  { //0.1 //&& LimelightHelpers.getTA(VisionConstants.LL_LEFT) > 0.33
-            m_robotContainer.drivetrain.addVisionMeasurement(llMeasurement_left.pose, llMeasurement_left.timestampSeconds);
-        } else if (llMeasurement_right != null && llMeasurement_right.tagCount > 0 && Math.abs(omegaRps) < 2.0 && LimelightHelpers.getTA(VisionConstants.LL_RIGHT) > 0.05 ) { //0.1
-            m_robotContainer.drivetrain.addVisionMeasurement(llMeasurement_right.pose, llMeasurement_right.timestampSeconds);
-        }
+        // if (llMeasurement_left != null && llMeasurement_left.tagCount > 0 && Math.abs(omegaRps) < 2.0 && LimelightHelpers.getTA(VisionConstants.LL_LEFT) > 0.05)  { //0.1 //&& LimelightHelpers.getTA(VisionConstants.LL_LEFT) > 0.33
+        //     m_robotContainer.drivetrain.addVisionMeasurement(llMeasurement_left.pose, llMeasurement_left.timestampSeconds);
+        // } else if (llMeasurement_right != null && llMeasurement_right.tagCount > 0 && Math.abs(omegaRps) < 2.0 && LimelightHelpers.getTA(VisionConstants.LL_RIGHT) > 0.05 ) { //0.1
+        //     m_robotContainer.drivetrain.addVisionMeasurement(llMeasurement_right.pose, llMeasurement_right.timestampSeconds);
+        // }
 
         // if (llMeasurement_back != null && llMeasurement_back.tagCount > 0 && Math.abs(omegaRps) < 2.0 && LimelightHelpers.getTA(VisionConstants.LL_BACK) > 0.05) {
         //     //m_robotContainer.drivetrain.addVisionMeasurement(llMeasurement_back.pose, llMeasurement_back.timestampSeconds);
         // }
+
+    }
+    
+    TimestampedObject<Pose3d> sample = vioSub.getAtomic();
+    if (sample.timestamp != 0 && sample.timestamp != lastTimestampUs) {
+        lastTimestampUs = sample.timestamp;
+
+        Pose2d robotInVio = sample.value.transformBy(ROBOT_TO_CAM.inverse()).toPose2d();
+        Pose2d fieldPose = vioOrigin.transformBy(new Transform2d(Pose2d.kZero, robotInVio));
+        double timestampSec = Utils.fpgaToCurrentTime(sample.timestamp / 1_000_000.0);
+
+        m_robotContainer.drivetrain.addVisionMeasurement(
+            fieldPose, timestampSec, VecBuilder.fill(0.03, 0.03, Units.degreesToRadians(1.0)));
     }
 
     var state = m_robotContainer.drivetrain.getState();

@@ -1,0 +1,65 @@
+package frc.robot.subsystems;
+
+import edu.wpi.first.math.VecBuilder;
+import edu.wpi.first.math.estimator.SwerveDrivePoseEstimator;
+import edu.wpi.first.math.geometry.Pose2d;
+import edu.wpi.first.math.geometry.Pose3d;
+import edu.wpi.first.math.geometry.Rotation3d;
+import edu.wpi.first.math.geometry.Transform2d;
+import edu.wpi.first.math.geometry.Transform3d;
+import edu.wpi.first.math.geometry.Translation3d;
+import edu.wpi.first.math.util.Units;
+import edu.wpi.first.networktables.NetworkTableInstance;
+import edu.wpi.first.networktables.StructSubscriber;
+import edu.wpi.first.networktables.TimestampedObject;
+import edu.wpi.first.wpilibj2.command.SubsystemBase;
+
+public class VIO extends SubsystemBase {
+  // Replace with your Limelight's mount relative to robot center (+X fwd, +Y left, +Z up)
+  private static final Transform3d ROBOT_TO_CAM =
+      new Transform3d(
+          new Translation3d(0.25, 0.0, 0.55),
+          new Rotation3d(0.0, Units.degreesToRadians(-20.0), 0.0)); //roll, pitch, yaw
+
+  private final StructSubscriber<Pose3d> vioSub;
+  private final SwerveDrivePoseEstimator poseEstimator;
+  private Pose2d vioOrigin = new Pose2d();
+  private long lastTimestampUs = 0;
+
+  public VIO(SwerveDrivePoseEstimator poseEstimator) {
+    this.poseEstimator = poseEstimator;
+    this.vioSub =
+        NetworkTableInstance.getDefault()
+            .getTable("OpenVINS")
+            .getStructTopic("pose3d", Pose3d.struct)
+            .subscribe(new Pose3d());
+  }
+
+  /** Call this at the start of Autonomous when resetting your robot's field pose. */
+  public void setFieldPose(Pose2d knownFieldPose) {
+    Pose2d robotInVio = getRawRobotInVio();
+    vioOrigin = knownFieldPose.transformBy(new Transform2d(robotInVio, Pose2d.kZero));
+  }
+
+  private Pose2d getRawRobotInVio() {
+    return vioSub.get().transformBy(ROBOT_TO_CAM.inverse()).toPose2d();
+  }
+
+  @Override
+  public void periodic() {
+    TimestampedObject<Pose3d> sample = vioSub.getAtomic();
+    // Ignore stale data if OpenVINS hasn't published a new frame
+    if (sample.timestamp == 0 || sample.timestamp == lastTimestampUs) {
+      return;
+    }
+    lastTimestampUs = sample.timestamp;
+
+    Pose2d robotInVio = sample.value.transformBy(ROBOT_TO_CAM.inverse()).toPose2d();
+    Pose2d fieldPose = vioOrigin.transformBy(new Transform2d(Pose2d.kZero, robotInVio));
+    double timestampSec = sample.timestamp / 1_000_000.0;
+
+    // High trust (low std dev) for smooth VIO motion tracking
+    poseEstimator.addVisionMeasurement(
+        fieldPose, timestampSec, VecBuilder.fill(0.03, 0.03, Units.degreesToRadians(1.0)));
+  }
+}

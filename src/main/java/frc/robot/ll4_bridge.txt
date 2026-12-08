@@ -1,0 +1,218 @@
+import json
+import math
+import struct
+import subprocess
+import threading
+import time
+import urllib.request
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+import cv2
+import ntcore
+import rclpy
+from cv_bridge import CvBridge
+from nav_msgs.msg import Odometry
+from rclpy.node import Node
+from sensor_msgs.msg import Image, Imu
+
+try:
+    from wpimath.geometry import Pose2d, Pose3d, Quaternion, Rotation2d, Rotation3d, Translation3d
+    HAS_WPIMATH = True
+except ImportError:
+    HAS_WPIMATH = False
+
+TEAM_NUMBER = 1506  # <-- Replace with your FRC team number
+
+
+class ReusableHTTPServer(ThreadingHTTPServer):
+    allow_reuse_address = True
+
+
+class LL4Bridge(Node):
+    def __init__(self):
+        super().__init__('ll4_bridge')
+        self.br = CvBridge()
+        self.latest_jpg = None
+
+        # Wait up to 10 seconds for the VH-109 radio to assign a 10.TE.AM.x IP via DHCP
+        # before deciding between NT4 Client mode (robot) and Standalone Server mode (desk)
+        self.nt = ntcore.NetworkTableInstance.getDefault()
+        robot_subnet = f'10.{TEAM_NUMBER // 100}.{TEAM_NUMBER % 100}.'
+        on_robot_network = False
+
+        for _ in range(20):  # 20 * 0.5s = 10.0 seconds max wait
+            ips = subprocess.check_output(['hostname', '-I']).decode()
+            if robot_subnet in ips:
+                on_robot_network = True
+                break
+            time.sleep(0.5)
+
+        if on_robot_network:
+            self.nt.startClient4('openvins')
+            self.nt.setServerTeam(TEAM_NUMBER)
+            mode = f'NT4 Client (Team {TEAM_NUMBER})'
+        else:
+            self.nt.startServer()
+            mode = 'NT4 Standalone Server'
+
+        tbl = self.nt.getTable('OpenVINS')
+        if HAS_WPIMATH:
+            self.p3d = tbl.getStructTopic('pose3d', Pose3d).publish()
+            self.p2d = tbl.getStructTopic('pose2d', Pose2d).publish()
+        else:
+            for name, schema in [
+                ('struct:Quaternion', b'double w;double x;double y;double z'),
+                ('struct:Rotation3d', b'Quaternion q'),
+                ('struct:Translation3d', b'double x;double y;double z'),
+                ('struct:Pose3d', b'Translation3d translation;Rotation3d rotation'),
+                ('struct:Rotation2d', b'double value'),
+                ('struct:Translation2d', b'double x;double y'),
+                ('struct:Pose2d', b'Translation2d translation;Rotation2d rotation'),
+            ]:
+                try:
+                    self.nt.addSchema(name, 'structschema', schema)
+                except Exception:
+                    pass
+            self.p3d = tbl.getRawTopic('pose3d').publish('struct:Pose3d')
+            self.p2d = tbl.getRawTopic('pose2d').publish('struct:Pose2d')
+
+        self.imu_url = 'http://' + '172.29.0.1' + ':5807/status'
+        self.cam_url = 'http://' + '172.29.0.1' + ':5800'
+        self.cpub = self.create_publisher(Image, '/cam0/image_raw', 10)
+        self.ipub = self.create_publisher(Imu, '/imu0', 50)
+        self.create_subscription(Odometry, '/ov_msckf/odomimu', self.ocb, 10)
+        self.create_subscription(Image, '/ov_msckf/trackhist', self.tcb, 10)
+
+        self.ok = True
+        threading.Thread(target=self.iloop, daemon=True).start()
+        threading.Thread(target=self.cloop, daemon=True).start()
+        threading.Thread(target=self.wloop, daemon=True).start()
+        self.get_logger().info(f'Bridge running ({mode}) + Track Viewer on :8085!')
+
+    def iloop(self):
+        seen = False
+        while self.ok and rclpy.ok():
+            try:
+                r = urllib.request.urlopen(self.imu_url, timeout=0.5)
+                d = json.loads(r.read().decode()).get('finalimu', [])
+                if len(d) >= 10:
+                    if not seen:
+                        self.get_logger().info(f'Connected to LL4 IMU! AccelZ={d[9]:.2f}')
+                        seen = True
+                    m = Imu()
+                    m.header.stamp = self.get_clock().now().to_msg()
+                    m.header.frame_id = 'imu0'
+                    m.angular_velocity.x, m.angular_velocity.y, m.angular_velocity.z = map(
+                        math.radians, d[4:7]
+                    )
+                    m.linear_acceleration.x = -d[7] * 9.80665
+                    m.linear_acceleration.y = -d[8] * 9.80665
+                    m.linear_acceleration.z = d[9] * 9.80665
+                    self.ipub.publish(m)
+            except Exception:
+                time.sleep(0.05)
+            time.sleep(0.008)
+
+    def cloop(self):
+        cap = cv2.VideoCapture(self.cam_url)
+        cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)
+        while self.ok and rclpy.ok():
+            ret, f = cap.read()
+            if not ret:
+                time.sleep(0.05)
+                cap.open(self.cam_url)
+                cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)
+                continue
+
+            gray = cv2.cvtColor(f, cv2.COLOR_BGR2GRAY)
+            h, w = gray.shape
+            mask = gray * 0
+            # Mask out top-left FPS text and thin center crosshair
+            mask[0:int(h * 0.18), 0:int(w * 0.35)] = 255
+            cy, cx = h // 2, w // 2
+            mask[cy - 1:cy + 2, cx - 9:cx + 10] = 255
+            mask[cy - 9:cy + 10, cx - 1:cx + 2] = 255
+            gray = cv2.inpaint(gray, mask, 2, cv2.INPAINT_TELEA)
+            gray = cv2.GaussianBlur(gray, (3, 3), 0.6)
+
+            m = self.br.cv2_to_imgmsg(gray, encoding='mono8')
+            ns = self.get_clock().now().nanoseconds - 50_000_000
+            m.header.stamp.sec, m.header.stamp.nanosec = int(ns // 1e9), int(ns % 1e9)
+            m.header.frame_id = 'cam0'
+            self.cpub.publish(m)
+
+    def tcb(self, msg):
+        try:
+            img = self.br.imgmsg_to_cv2(msg, desired_encoding='bgr8')
+            ok, buf = cv2.imencode('.jpg', img, [cv2.IMWRITE_JPEG_QUALITY, 80])
+            if ok:
+                self.latest_jpg = buf.tobytes()
+        except Exception:
+            pass
+
+    def wloop(self):
+        node = self
+
+        class Handler(BaseHTTPRequestHandler):
+            def do_GET(self):
+                if self.path == '/stream.mjpg':
+                    self.send_response(200)
+                    self.send_header('Content-Type', 'multipart/x-mixed-replace; boundary=frame')
+                    self.end_headers()
+                    try:
+                        while node.ok and rclpy.ok():
+                            if node.latest_jpg:
+                                self.wfile.write(
+                                    b'--frame\r\nContent-Type: image/jpeg\r\n\r\n'
+                                    + node.latest_jpg
+                                    + b'\r\n'
+                                )
+                            time.sleep(0.05)
+                    except Exception:
+                        pass
+                else:
+                    self.send_response(200)
+                    self.send_header('Content-Type', 'text/html')
+                    self.end_headers()
+                    self.wfile.write(
+                        b'<html><body style="background:#111;text-align:center">'
+                        b'<img src="/stream.mjpg" style="width:90%;max-width:960px"/>'
+                        b'</body></html>'
+                    )
+
+            def log_message(self, *args):
+                pass
+
+        ReusableHTTPServer(('0.0.0.0', 8085), Handler).serve_forever()
+
+    def ocb(self, msg):
+        p, q = msg.pose.pose.position, msg.pose.pose.orientation
+        yaw = math.atan2(2 * (q.w * q.z + q.x * q.y), 1 - 2 * (q.y * q.y + q.z * q.z))
+        if HAS_WPIMATH:
+            self.p3d.set(
+                Pose3d(
+                    Translation3d(p.x, p.y, p.z),
+                    Rotation3d(Quaternion(q.w, q.x, q.y, q.z)),
+                )
+            )
+            self.p2d.set(Pose2d(p.x, p.y, Rotation2d(yaw)))
+        else:
+            self.p3d.set(struct.pack('<7d', p.x, p.y, p.z, q.w, q.x, q.y, q.z))
+            self.p2d.set(struct.pack('<3d', p.x, p.y, yaw))
+
+
+def main():
+    rclpy.init()
+    n = LL4Bridge()
+    try:
+        rclpy.spin(n)
+    except KeyboardInterrupt:
+        pass
+    finally:
+        n.ok = False
+        n.destroy_node()
+        rclpy.shutdown()
+
+
+if __name__ == '__main__':
+    main()

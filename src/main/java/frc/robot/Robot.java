@@ -14,9 +14,11 @@ import edu.wpi.first.math.VecBuilder;
 import edu.wpi.first.math.estimator.SwerveDrivePoseEstimator;
 import edu.wpi.first.math.geometry.Pose2d;
 import edu.wpi.first.math.geometry.Pose3d;
+import edu.wpi.first.math.geometry.Rotation2d;
 import edu.wpi.first.math.geometry.Rotation3d;
 import edu.wpi.first.math.geometry.Transform2d;
 import edu.wpi.first.math.geometry.Transform3d;
+import edu.wpi.first.math.geometry.Translation2d;
 import edu.wpi.first.math.geometry.Translation3d;
 import edu.wpi.first.math.kinematics.ChassisSpeeds;
 import edu.wpi.first.math.util.Units;
@@ -100,10 +102,14 @@ public class Robot extends TimedRobot {
         PathfindingCommand.warmupCommand().schedule();
     }
 
-    public static void setFieldPose(Pose2d knownFieldPose) {
+   public static void setFieldPose(Pose2d knownFieldPose) {
         Pose2d robotInVio = getRawRobotInVio();
-        vioOrigin = knownFieldPose.transformBy(new Transform2d(robotInVio, Pose2d.kZero));
+        Rotation2d rotOffset = knownFieldPose.getRotation().minus(robotInVio.getRotation());
+        Translation2d transOffset =
+            knownFieldPose.getTranslation().minus(robotInVio.getTranslation().rotateBy(rotOffset));
+        vioOrigin = new Pose2d(transOffset, rotOffset);
     }
+
 
     private static Pose2d getRawRobotInVio() {
         return vioSub.get().transformBy(ROBOT_TO_CAM.inverse()).toPose2d();

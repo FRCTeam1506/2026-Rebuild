@@ -41,8 +41,8 @@ public class Robot extends TimedRobot {
     //VIO for OpenVINS
     private static final Transform3d ROBOT_TO_CAM =
         new Transform3d(
-            new Translation3d(0.25, 0.0, 0.55),
-            new Rotation3d(0.0, Units.degreesToRadians(-20.0), 0.0)); //roll, pitch, yaw
+            new Translation3d(0.25, 0.25, 0),
+            new Rotation3d(0.0, Units.degreesToRadians(15.0), Units.degreesToRadians(180))); //roll, pitch, yaw
 
     private static final StructSubscriber<Pose3d> vioSub =
         NetworkTableInstance.getDefault()

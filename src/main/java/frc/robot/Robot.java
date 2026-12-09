@@ -44,7 +44,7 @@ public class Robot extends TimedRobot {
     private static final Transform3d ROBOT_TO_CAM =
         new Transform3d(
             new Translation3d(0.25, 0.25, 0),
-            new Rotation3d(0.0, Units.degreesToRadians(15.0), Units.degreesToRadians(180))); //roll, pitch, yaw
+            new Rotation3d(0.0, Units.degreesToRadians(-15.0), Units.degreesToRadians(0))); //roll, pitch, yaw
 
     private static final StructSubscriber<Pose3d> vioSub =
         NetworkTableInstance.getDefault()
@@ -138,7 +138,7 @@ public class Robot extends TimedRobot {
         double pigeonYaw = m_robotContainer.drivetrain.getPigeon2().getYaw().getValueAsDouble();
         double omegaRps = Units.radiansToRotations(driveState.Speeds.omegaRadiansPerSecond);
         double yawRateDegPerSec = Math.toDegrees(driveState.Speeds.omegaRadiansPerSecond);
-        m_robotContainer.drivetrain.setVisionMeasurementStdDevs(VecBuilder.fill(0.2, 0.2, 999999)); //consider 0.15
+        m_robotContainer.drivetrain.setVisionMeasurementStdDevs(VecBuilder.fill(100000, 100000, 999999)); //consider 0.15
 
         SmartDashboard.putNumber("Pigeon Yaw LL", pigeonYaw);
         SmartDashboard.putNumber("Pose Yaw LL", headingDeg);
@@ -174,7 +174,7 @@ public class Robot extends TimedRobot {
         double timestampSec = Utils.fpgaToCurrentTime(sample.timestamp / 1_000_000.0);
 
         m_robotContainer.drivetrain.addVisionMeasurement(
-            fieldPose, timestampSec, VecBuilder.fill(0.03, 0.03, Units.degreesToRadians(1.0)));
+            fieldPose, timestampSec, VecBuilder.fill(0.01, 0.01, Units.degreesToRadians(9999999.0)));
     }
 
     var state = m_robotContainer.drivetrain.getState();

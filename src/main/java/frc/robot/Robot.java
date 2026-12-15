@@ -111,8 +111,11 @@ public class Robot extends TimedRobot {
     }
 
 
+    private static final Transform2d ROBOT_TO_CAM_2D =
+        new Transform2d(new Translation2d(-0.25, 0.0), Rotation2d.fromDegrees(180.0));
+
     private static Pose2d getRawRobotInVio() {
-        return vioSub.get().transformBy(ROBOT_TO_CAM.inverse()).toPose2d();
+        return vioSub.get().toPose2d().transformBy(ROBOT_TO_CAM_2D.inverse());
     }
 
     @Override
@@ -169,12 +172,20 @@ public class Robot extends TimedRobot {
     if (sample.timestamp != 0 && sample.timestamp != lastTimestampUs) {
         lastTimestampUs = sample.timestamp;
 
-        Pose2d robotInVio = sample.value.transformBy(ROBOT_TO_CAM.inverse()).toPose2d();
+        Pose2d robotInVio = sample.value.toPose2d().transformBy(ROBOT_TO_CAM_2D.inverse());
         Pose2d fieldPose = vioOrigin.transformBy(new Transform2d(Pose2d.kZero, robotInVio));
-        double timestampSec = Utils.fpgaToCurrentTime(sample.timestamp / 1_000_000.0);
+        Pose2d currentRobotPose = m_robotContainer.drivetrain.getState().Pose;
 
+        // Tight jump guard: ignore and re-sync any single-frame jump > 0.5 meters
+        double distError = fieldPose.getTranslation().getDistance(currentRobotPose.getTranslation());
+        if (Double.isNaN(distError) || distError > 0.5) {
+            setFieldPose(currentRobotPose);
+            return;
+        }
+
+        double timestampSec = Utils.fpgaToCurrentTime(sample.timestamp / 1_000_000.0);
         m_robotContainer.drivetrain.addVisionMeasurement(
-            fieldPose, timestampSec, VecBuilder.fill(0.01, 0.01, Units.degreesToRadians(9999999.0)));
+            fieldPose, timestampSec, VecBuilder.fill(0.12, 0.12, 999999.0));
     }
 
     var state = m_robotContainer.drivetrain.getState();

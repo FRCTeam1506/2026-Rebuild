@@ -41,6 +41,8 @@ import org.ironmaple.simulation.SimulatedArena;
 
 public class Robot extends TimedRobot {
     //VIO for OpenVINS
+    private static Pose2d lastFieldPose = new Pose2d();
+
     private static boolean justReset = false;
 
     private static final Transform3d ROBOT_TO_CAM =
@@ -118,6 +120,7 @@ public class Robot extends TimedRobot {
         Translation2d transOffset =
             knownFieldPose.getTranslation().minus(robotInVio.getTranslation().rotateBy(rotOffset));
         vioOrigin = new Pose2d(transOffset, rotOffset);
+        lastFieldPose = knownFieldPose;
         justReset = true;
         vioFieldPosePub.set(knownFieldPose);
     }
@@ -179,26 +182,22 @@ public class Robot extends TimedRobot {
 
     }
     
-        TimestampedObject<Pose3d> sample = vioSub.getAtomic();
+    TimestampedObject<Pose3d> sample = vioSub.getAtomic();
     if (sample.timestamp != 0 && sample.timestamp != lastTimestampUs) {
         lastTimestampUs = sample.timestamp;
 
         Pose2d robotInVio = sample.value.toPose2d().transformBy(ROBOT_TO_CAM_2D.inverse());
         Pose2d fieldPose = vioOrigin.transformBy(new Transform2d(Pose2d.kZero, robotInVio));
-        Pose2d currentRobotPose = m_robotContainer.drivetrain.getState().Pose;
 
-        // Run justReset check BEFORE the jump guard so manual resets aren't overwritten
-        double distError = fieldPose.getTranslation().getDistance(currentRobotPose.getTranslation());
+        double distError = fieldPose.getTranslation().getDistance(lastFieldPose.getTranslation());
         if (justReset) {
             justReset = false;
-        } else if (Double.isNaN(distError) || distError > 0.5) {
-            setFieldPose(currentRobotPose);
+        } else if (Double.isNaN(distError) || distError > 1.5) {
+            setFieldPose(lastFieldPose);
             return;
         }
 
-        double timestampSec = Utils.fpgaToCurrentTime(sample.timestamp / 1_000_000.0);
-        m_robotContainer.drivetrain.addVisionMeasurement(
-            fieldPose, timestampSec, VecBuilder.fill(0.08, 0.08, 999999.0));
+        lastFieldPose = fieldPose;
         vioFieldPosePub.set(fieldPose);
     }
 

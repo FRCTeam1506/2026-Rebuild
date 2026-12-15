@@ -141,7 +141,7 @@ public class Robot extends TimedRobot {
         double pigeonYaw = m_robotContainer.drivetrain.getPigeon2().getYaw().getValueAsDouble();
         double omegaRps = Units.radiansToRotations(driveState.Speeds.omegaRadiansPerSecond);
         double yawRateDegPerSec = Math.toDegrees(driveState.Speeds.omegaRadiansPerSecond);
-        m_robotContainer.drivetrain.setVisionMeasurementStdDevs(VecBuilder.fill(100000, 100000, 999999)); //consider 0.15
+        //m_robotContainer.drivetrain.setVisionMeasurementStdDevs(VecBuilder.fill(999999, 999999, 999999)); //consider 0.15
 
         SmartDashboard.putNumber("Pigeon Yaw LL", pigeonYaw);
         SmartDashboard.putNumber("Pose Yaw LL", headingDeg);
@@ -185,7 +185,7 @@ public class Robot extends TimedRobot {
 
         double timestampSec = Utils.fpgaToCurrentTime(sample.timestamp / 1_000_000.0);
         m_robotContainer.drivetrain.addVisionMeasurement(
-            fieldPose, timestampSec, VecBuilder.fill(0.12, 0.12, 999999.0));
+            fieldPose, timestampSec, VecBuilder.fill(0.02, 0.02, 999999.0));
     }
 
     var state = m_robotContainer.drivetrain.getState();

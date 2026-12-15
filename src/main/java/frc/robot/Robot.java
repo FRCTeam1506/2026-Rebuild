@@ -41,10 +41,20 @@ import org.ironmaple.simulation.SimulatedArena;
 
 public class Robot extends TimedRobot {
     //VIO for OpenVINS
+    private static boolean justReset = false;
+
     private static final Transform3d ROBOT_TO_CAM =
         new Transform3d(
             new Translation3d(-0.25, 0.25, 0),
             new Rotation3d(0.0, Units.degreesToRadians(-20.0), Units.degreesToRadians(180))); //roll, pitch, yaw
+
+
+
+    private static final StructPublisher<Pose2d> vioFieldPosePub =
+    NetworkTableInstance.getDefault()
+        .getTable("OpenVINS")
+        .getStructTopic("fieldPose", Pose2d.struct)
+        .publish();
 
     private static final StructSubscriber<Pose3d> vioSub =
         NetworkTableInstance.getDefault()
@@ -102,17 +112,17 @@ public class Robot extends TimedRobot {
         PathfindingCommand.warmupCommand().schedule();
     }
 
-   public static void setFieldPose(Pose2d knownFieldPose) {
+    public static void setFieldPose(Pose2d knownFieldPose) {
         Pose2d robotInVio = getRawRobotInVio();
         Rotation2d rotOffset = knownFieldPose.getRotation().minus(robotInVio.getRotation());
         Translation2d transOffset =
             knownFieldPose.getTranslation().minus(robotInVio.getTranslation().rotateBy(rotOffset));
         vioOrigin = new Pose2d(transOffset, rotOffset);
+        justReset = true;
+        vioFieldPosePub.set(knownFieldPose);
     }
-
-
     private static final Transform2d ROBOT_TO_CAM_2D =
-        new Transform2d(new Translation2d(-0.25, 0.0), Rotation2d.fromDegrees(180.0));
+        new Transform2d(new Translation2d(-0.25, 0.25), Rotation2d.fromDegrees(180.0));
 
     private static Pose2d getRawRobotInVio() {
         return vioSub.get().toPose2d().transformBy(ROBOT_TO_CAM_2D.inverse());
@@ -120,6 +130,7 @@ public class Robot extends TimedRobot {
 
     @Override
     public void robotPeriodic() {
+        
         //SmartDashboard.putNumber("auto align heading", m_robotContainer.drivetrain.getState().Pose.getRotation().getDegrees());
         //SmartDashboard.putNumber("heading", );
 
@@ -141,7 +152,7 @@ public class Robot extends TimedRobot {
         double pigeonYaw = m_robotContainer.drivetrain.getPigeon2().getYaw().getValueAsDouble();
         double omegaRps = Units.radiansToRotations(driveState.Speeds.omegaRadiansPerSecond);
         double yawRateDegPerSec = Math.toDegrees(driveState.Speeds.omegaRadiansPerSecond);
-        //m_robotContainer.drivetrain.setVisionMeasurementStdDevs(VecBuilder.fill(999999, 999999, 999999)); //consider 0.15
+        m_robotContainer.drivetrain.setVisionMeasurementStdDevs(VecBuilder.fill(999999, 999999, 999999)); //consider 0.15
 
         SmartDashboard.putNumber("Pigeon Yaw LL", pigeonYaw);
         SmartDashboard.putNumber("Pose Yaw LL", headingDeg);
@@ -168,7 +179,7 @@ public class Robot extends TimedRobot {
 
     }
     
-    TimestampedObject<Pose3d> sample = vioSub.getAtomic();
+        TimestampedObject<Pose3d> sample = vioSub.getAtomic();
     if (sample.timestamp != 0 && sample.timestamp != lastTimestampUs) {
         lastTimestampUs = sample.timestamp;
 
@@ -176,19 +187,24 @@ public class Robot extends TimedRobot {
         Pose2d fieldPose = vioOrigin.transformBy(new Transform2d(Pose2d.kZero, robotInVio));
         Pose2d currentRobotPose = m_robotContainer.drivetrain.getState().Pose;
 
-        // Tight jump guard: ignore and re-sync any single-frame jump > 0.5 meters
+        // Run justReset check BEFORE the jump guard so manual resets aren't overwritten
         double distError = fieldPose.getTranslation().getDistance(currentRobotPose.getTranslation());
-        if (Double.isNaN(distError) || distError > 0.5) {
+        if (justReset) {
+            justReset = false;
+        } else if (Double.isNaN(distError) || distError > 0.5) {
             setFieldPose(currentRobotPose);
             return;
         }
 
         double timestampSec = Utils.fpgaToCurrentTime(sample.timestamp / 1_000_000.0);
         m_robotContainer.drivetrain.addVisionMeasurement(
-            fieldPose, timestampSec, VecBuilder.fill(0.02, 0.02, 999999.0));
+            fieldPose, timestampSec, VecBuilder.fill(0.08, 0.08, 999999.0));
+        vioFieldPosePub.set(fieldPose);
     }
 
+
     var state = m_robotContainer.drivetrain.getState();
+    
     
     //consider this to help smooth out speeds
     ChassisSpeeds rawFieldSpeeds = ChassisSpeeds.fromRobotRelativeSpeeds(state.Speeds, state.Pose.getRotation());

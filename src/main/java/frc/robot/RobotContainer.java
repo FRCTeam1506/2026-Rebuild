@@ -128,7 +128,7 @@ public class RobotContainer {
             drivetrain.applyRequest(() -> idle).ignoringDisable(true)
         );
 
-        //drivetrain.registerTelemetry(logger::telemeterize); //TURN THIS BACK ON LATER!
+        drivetrain.registerTelemetry(logger::telemeterize); //TURN THIS BACK ON LATER!
 
         driver.rightTrigger().whileTrue(
             new SOTM(

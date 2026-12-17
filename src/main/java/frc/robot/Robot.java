@@ -125,7 +125,7 @@ public class Robot extends TimedRobot {
         vioFieldPosePub.set(knownFieldPose);
     }
     private static final Transform2d ROBOT_TO_CAM_2D =
-        new Transform2d(new Translation2d(-0.25, 0.25), Rotation2d.fromDegrees(90.0));
+        new Transform2d(new Translation2d(-0.25, 0.25), Rotation2d.fromDegrees(225.0));
 
     private static Pose2d getRawRobotInVio() {
         return vioSub.get().toPose2d().transformBy(ROBOT_TO_CAM_2D.inverse());

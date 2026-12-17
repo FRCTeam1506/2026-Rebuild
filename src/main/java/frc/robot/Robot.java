@@ -114,12 +114,12 @@ public class Robot extends TimedRobot {
         PathfindingCommand.warmupCommand().schedule();
     }
 
+    private static Pose2d vioAnchor = new Pose2d();
+    private static Pose2d fieldAnchor = new Pose2d();
+
     public static void setFieldPose(Pose2d knownFieldPose) {
-        Pose2d robotInVio = getRawRobotInVio();
-        Rotation2d rotOffset = knownFieldPose.getRotation().minus(robotInVio.getRotation());
-        Translation2d transOffset =
-            knownFieldPose.getTranslation().minus(robotInVio.getTranslation().rotateBy(rotOffset));
-        vioOrigin = new Pose2d(transOffset, rotOffset);
+        vioAnchor = getRawRobotInVio();
+        fieldAnchor = knownFieldPose;
         lastFieldPose = knownFieldPose;
         justReset = true;
         vioFieldPosePub.set(knownFieldPose);
@@ -182,24 +182,26 @@ public class Robot extends TimedRobot {
 
     }
     
-    TimestampedObject<Pose3d> sample = vioSub.getAtomic();
-    if (sample.timestamp != 0 && sample.timestamp != lastTimestampUs) {
-        lastTimestampUs = sample.timestamp;
+    Pose2d robotInVio = getRawRobotInVio();
+    // Use Pigeon2's rock-solid heading instead of OpenVINS's drifting yaw:
+    Rotation2d pigeonHeading = m_robotContainer.drivetrain.getState().Pose.getRotation();
 
-        Pose2d robotInVio = sample.value.toPose2d().transformBy(ROBOT_TO_CAM_2D.inverse());
-        Pose2d fieldPose = vioOrigin.transformBy(new Transform2d(Pose2d.kZero, robotInVio));
+    // Project OpenVINS's step-by-step translation change using Pigeon2's true field heading:
+    Translation2d vioDelta = robotInVio.getTranslation().minus(vioAnchor.getTranslation());
+    Translation2d fieldDelta = vioDelta.rotateBy(fieldAnchor.getRotation().minus(vioAnchor.getRotation()));
+    Pose2d fieldPose = new Pose2d(fieldAnchor.getTranslation().plus(fieldDelta), pigeonHeading);
 
-        double distError = fieldPose.getTranslation().getDistance(lastFieldPose.getTranslation());
-        if (justReset) {
-            justReset = false;
-        } else if (Double.isNaN(distError) || distError > 1.5) {
-            setFieldPose(lastFieldPose);
-            return;
-        }
-
-        lastFieldPose = fieldPose;
-        vioFieldPosePub.set(fieldPose);
+    // Raise jump guard to 3.0 m so normal driving never triggers a false mid-drive re-anchor:
+    double distError = fieldPose.getTranslation().getDistance(lastFieldPose.getTranslation());
+    if (justReset) {
+        justReset = false;
+    } else if (Double.isNaN(distError) || distError > 3.0) {
+        setFieldPose(lastFieldPose);
+        return;
     }
+
+    lastFieldPose = fieldPose;
+    vioFieldPosePub.set(fieldPose);
 
 
     var state = m_robotContainer.drivetrain.getState();
